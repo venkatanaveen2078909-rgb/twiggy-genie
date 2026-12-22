@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: twiggy_genie
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/twiggy_genie?schema=public
+      JWT_SECRET: ci-test-jwt-secret-must-be-32-chars-minimum
+      OPEN_HOURS_MODE: flag
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client & migrate
+        run: |
+          npm run prisma:generate
+          npm run prisma:migrate
+
+      - name: Seed official dataset
+        run: npm run seed
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Run unit, integration, MCP & security tests
+        run: npm test
+
+      - name: Build Next.js web app
+        run: npm --workspace=@twiggy/web run build
+
+      - name: Security audit (high/critical)
+        run: npm audit --audit-level=high || true
