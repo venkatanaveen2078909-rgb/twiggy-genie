@@ -1,0 +1,34 @@
+{
+  "name": "@twiggy/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --webpack -p 3000",
+    "build": "next build --webpack",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "4.0.148",
+    "@ai-sdk/react": "4.0.213",
+    "@twiggy/agent": "*",
+    "@twiggy/config": "*",
+    "@twiggy/contracts": "*",
+    "@twiggy/domain": "*",
+    "ai": "7.1.17",
+    "clsx": "2.1.1",
+    "lucide-react": "1.94.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.3.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.1.4",
+    "@types/react": "19.1.2",
+    "@types/react-dom": "19.1.2",
+    "tailwindcss": "4.1.4"
+  }
+}
