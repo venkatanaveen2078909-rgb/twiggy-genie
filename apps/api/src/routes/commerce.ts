@@ -1,10 +1,15 @@
 import { Router } from 'express';
 import {
+  appendConversationMessage,
   cancelOrder,
   clearCart,
+  createConversation,
+  deleteConversation,
+  getConversation,
   getMenu,
   getOrderEventsSince,
   getUserPreferences,
+  listConversations,
   listOrders,
   mutateCart,
   placeOrder,
@@ -230,6 +235,56 @@ commerceRouter.get('/preferences', async (req, res, next) => {
   try {
     const preferences = await getUserPreferences(req.userAuth!);
     res.status(200).json({ preferences });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// User-scoped conversation persistence endpoints
+commerceRouter.get('/conversations', async (req, res, next) => {
+  try {
+    const conversations = await listConversations(req.userAuth!);
+    res.status(200).json({ conversations });
+  } catch (err) {
+    next(err);
+  }
+});
+
+commerceRouter.post('/conversations', async (req, res, next) => {
+  try {
+    const conversation = await createConversation(req.userAuth!, req.body);
+    res.status(201).json({ conversation });
+  } catch (err) {
+    next(err);
+  }
+});
+
+commerceRouter.get('/conversations/:id', async (req, res, next) => {
+  try {
+    const conversation = await getConversation(req.userAuth!, String(req.params.id));
+    res.status(200).json({ conversation });
+  } catch (err) {
+    next(err);
+  }
+});
+
+commerceRouter.post('/conversations/:id/messages', async (req, res, next) => {
+  try {
+    const message = await appendConversationMessage(
+      req.userAuth!,
+      String(req.params.id),
+      req.body
+    );
+    res.status(201).json({ message });
+  } catch (err) {
+    next(err);
+  }
+});
+
+commerceRouter.delete('/conversations/:id', async (req, res, next) => {
+  try {
+    const result = await deleteConversation(req.userAuth!, String(req.params.id));
+    res.status(200).json(result);
   } catch (err) {
     next(err);
   }

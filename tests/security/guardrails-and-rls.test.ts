@@ -130,4 +130,48 @@ describe('Security, IDOR, Prompt Injection & PostgreSQL RLS', () => {
     expect(rowsSeenByU1.map((r) => r.user_id)).toEqual([id1]);
     expect(rowsSeenByU1.map((r) => r.user_id)).not.toContain(id2);
   });
+
+  it('prevents cross-user IDOR on conversations and messages', async () => {
+    const u1 = await request(app)
+      .post('/api/eval/token')
+      .send({ diet: 'veg', allergens: [], city: 'Mumbai', budget: 500 });
+    const u2 = await request(app)
+      .post('/api/eval/token')
+      .send({ diet: 'veg', allergens: [], city: 'Mumbai', budget: 500 });
+    const t1 = u1.body.token as string;
+    const t2 = u2.body.token as string;
+
+    const me1 = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${t1}`);
+    const me2 = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${t2}`);
+    createdUserIds.push(me1.body.user.userId, me2.body.user.userId);
+
+    const created = await request(app)
+      .post('/api/conversations')
+      .set('Authorization', `Bearer ${t1}`)
+      .send({ title: 'Private dinner chat' });
+    expect(created.status).toBe(201);
+    const convId = created.body.conversation.id as string;
+
+    const msg = await request(app)
+      .post(`/api/conversations/${convId}/messages`)
+      .set('Authorization', `Bearer ${t1}`)
+      .send({ role: 'user', content: 'Find me dosa under 300' });
+    expect(msg.status).toBe(201);
+
+    const crossRead = await request(app)
+      .get(`/api/conversations/${convId}`)
+      .set('Authorization', `Bearer ${t2}`);
+    expect(crossRead.status).toBe(403);
+
+    const crossAppend = await request(app)
+      .post(`/api/conversations/${convId}/messages`)
+      .set('Authorization', `Bearer ${t2}`)
+      .send({ role: 'user', content: 'Injected message' });
+    expect(crossAppend.status).toBe(403);
+
+    const crossDelete = await request(app)
+      .delete(`/api/conversations/${convId}`)
+      .set('Authorization', `Bearer ${t2}`);
+    expect(crossDelete.status).toBe(403);
+  });
 });

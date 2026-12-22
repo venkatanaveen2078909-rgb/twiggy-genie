@@ -7,6 +7,7 @@ const ALLOWED_PREFIXES = new Set([
   'cart',
   'orders',
   'preferences',
+  'conversations',
 ]);
 
 async function handleProxy(

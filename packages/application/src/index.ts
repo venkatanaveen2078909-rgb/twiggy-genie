@@ -5,3 +5,4 @@ export * from './cart-service.js';
 export * from './checkout-service.js';
 export * from './order-service.js';
 export * from './preference-service.js';
+export * from './conversation-service.js';
