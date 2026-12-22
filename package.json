@@ -23,6 +23,7 @@
     "test:security": "vitest run tests/security",
     "test:mcp": "vitest run tests/mcp",
     "test:e2e": "playwright test",
+    "smoke:mcp": "tsx scripts/verify-mcp-smoke.ts",
     "evals": "tsx evals/run_evals.ts"
   },
   "devDependencies": {
@@ -31,7 +32,7 @@
     "prisma": "6.19.3",
     "tsx": "4.23.16",
     "typescript": "5.9.3",
-    "vitest": "4.1.2"
+    "vitest": "4.1.12"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
