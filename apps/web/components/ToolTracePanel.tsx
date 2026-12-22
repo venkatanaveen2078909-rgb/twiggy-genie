@@ -238,6 +238,56 @@ export function ToolTracePanel({
           );
         }
 
+        if (name === 'preview_order') {
+          const preview = part.output as {
+            confirmation_id?: string;
+            restaurant_name?: string;
+            subtotal_inr?: number;
+            delivery_fee_inr?: number;
+            platform_fee_inr?: number;
+            gst_inr?: number;
+            total_inr?: number;
+            eta_minutes?: number;
+            requires_high_value_approval?: boolean;
+          };
+          if (!preview.confirmation_id) return null;
+          return (
+            <div
+              key={`cards-preview-${idx}`}
+              className="rounded-xl border border-orange-200 bg-orange-50/70 p-3 text-xs space-y-1.5"
+            >
+              <div className="flex items-center justify-between font-semibold text-stone-900">
+                <span>Order Preview — {preview.restaurant_name}</span>
+                <span>~{preview.eta_minutes} min</span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[11px] text-stone-600">
+                <span>Subtotal</span>
+                <span className="text-right">₹{preview.subtotal_inr}</span>
+                <span>Delivery</span>
+                <span className="text-right">
+                  {preview.delivery_fee_inr === 0 ? 'FREE' : `₹${preview.delivery_fee_inr}`}
+                </span>
+                <span>Platform Fee</span>
+                <span className="text-right">₹{preview.platform_fee_inr}</span>
+                <span>GST (5%)</span>
+                <span className="text-right">₹{preview.gst_inr}</span>
+              </div>
+              <div className="flex items-center justify-between font-bold text-stone-900 pt-1 border-t border-orange-200/70">
+                <span>Total Payable</span>
+                <span>₹{preview.total_inr}</span>
+              </div>
+              {preview.requires_high_value_approval && (
+                <div className="text-[11px] text-amber-800 bg-amber-100/80 border border-amber-300 rounded px-2 py-1">
+                  High-value order (&gt;₹2,000): explicit second confirmation required before placement.
+                </div>
+              )}
+              <div className="text-[10px] font-mono text-stone-500">
+                confirmation_id: {preview.confirmation_id}
+              </div>
+            </div>
+          );
+        }
+
         return null;
       })}
     </div>
