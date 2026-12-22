@@ -1,0 +1,23 @@
+{
+  "name": "@twiggy/application",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@twiggy/config": "*",
+    "@twiggy/contracts": "*",
+    "@twiggy/database": "*",
+    "@twiggy/domain": "*",
+    "argon2": "0.43.0",
+    "jose": "6.0.10",
+    "zod": "3.25.76"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
