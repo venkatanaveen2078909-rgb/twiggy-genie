@@ -53,6 +53,7 @@ npm run dev:web
 ```bash
 npm run typecheck
 npm test
+npm run smoke:mcp
 npm run evals
 ```
 
@@ -99,7 +100,8 @@ Response:
 - [x] Prompt-injection sanitization + `<catalog_data untrusted="true">` boundaries
 - [x] PostgreSQL Row-Level Security (RLS), optimistic cart locking, Serializable checkout, idempotency keys
 - [x] Durable `BackgroundJob` order simulator (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`) + authenticated SSE stream
-- [x] Genie Next.js streaming UI (`@ai-sdk/google` + `/mcp`), collapsible MCP tool trace (G1), preference memory (G2), SSE tracker (G3)
+- [x] Genie Next.js streaming UI (`@ai-sdk/google` + `/mcp`), collapsible MCP tool trace (G1), preference memory (G2), SSE tracker (G3), and DB-backed conversation history persistence
+- [x] One-command MCP smoke verification (`npm run smoke:mcp`)
 - [x] Bonus: Hinglish intent normalization & browser Voice ordering (Web Speech API with text fallback)
 - [x] Evaluation runner (`evals/run_evals.ts`) & Playwright E2E test suite
 
