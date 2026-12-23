@@ -5,6 +5,7 @@ import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
 import {
   LogOut,
+  MessageSquarePlus,
   Send,
   ShieldCheck,
   SlidersHorizontal,
@@ -29,6 +30,8 @@ export function GenieWorkspace() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [cart, setCart] = useState<CartData | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderData | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const conversationIdRef = useRef<string | null>(null);
   const [input, setInput] = useState('');
   const [ttsEnabled, setTtsEnabled] = useState(false);
   const [sseBanner, setSseBanner] = useState<string | null>(null);
@@ -44,18 +47,82 @@ export function GenieWorkspace() {
     transport,
     onFinish: ({ message }) => {
       void refreshCartAndOrders();
-      if (ttsEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const text = message.parts
-          .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-          .map((p) => p.text)
-          .join(' ');
-        if (text) {
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(new SpeechSynthesisUtterance(text.slice(0, 300)));
-        }
+      const text = message.parts
+        .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+        .map((p) => p.text)
+        .join(' ');
+      const convId = conversationIdRef.current;
+      if (convId && text) {
+        void fetch(`/api/proxy/conversations/${convId}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'assistant', content: text }),
+        });
+      }
+      if (ttsEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window && text) {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(text.slice(0, 300)));
       }
     },
   });
+
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
+
+  async function loadLatestConversation() {
+    const res = await fetch('/api/proxy/conversations');
+    if (!res.ok) return;
+    const data = await res.json();
+    const latest = Array.isArray(data.conversations) ? data.conversations[0] : null;
+    if (!latest?.id) return;
+
+    const detailRes = await fetch(`/api/proxy/conversations/${latest.id}`);
+    if (!detailRes.ok) return;
+    const detail = await detailRes.json();
+    setConversationId(detail.conversation.id);
+    const restored = (detail.conversation.messages ?? []).map(
+      (m: { id: string; role: 'user' | 'assistant' | 'system'; content: string }) => ({
+        id: m.id,
+        role: m.role,
+        parts: [{ type: 'text' as const, text: m.content }],
+      })
+    );
+    setMessages(restored);
+  }
+
+  async function ensureConversation(firstText: string): Promise<string | null> {
+    if (conversationIdRef.current) return conversationIdRef.current;
+    const res = await fetch('/api/proxy/conversations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: firstText.slice(0, 60) || 'New Order Chat' }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const id = data.conversation?.id ?? null;
+    setConversationId(id);
+    conversationIdRef.current = id;
+    return id;
+  }
+
+  async function sendTrackedMessage(text: string) {
+    const convId = await ensureConversation(text);
+    if (convId) {
+      void fetch(`/api/proxy/conversations/${convId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'user', content: text }),
+      });
+    }
+    void sendMessage({ text });
+  }
+
+  async function handleNewChat() {
+    setConversationId(null);
+    conversationIdRef.current = null;
+    setMessages([]);
+  }
 
   async function refreshCartAndOrders() {
     const [cartRes, ordersRes] = await Promise.all([
@@ -83,7 +150,7 @@ export function GenieWorkspace() {
           setEditDiet(data.user.diet);
           setEditCity(data.user.city);
           setEditBudget(data.user.budgetInr ? String(data.user.budgetInr) : '');
-          await refreshCartAndOrders();
+          await Promise.all([refreshCartAndOrders(), loadLatestConversation()]);
         }
       })
       .finally(() => setCheckingAuth(false));
@@ -98,8 +165,10 @@ export function GenieWorkspace() {
     setEditDiet(u.diet);
     setEditCity(u.city);
     setEditBudget(u.budgetInr ? String(u.budgetInr) : '');
+    setConversationId(null);
+    conversationIdRef.current = null;
     setMessages([]);
-    await refreshCartAndOrders();
+    await Promise.all([refreshCartAndOrders(), loadLatestConversation()]);
   }
 
   async function handleLogout() {
@@ -107,6 +176,8 @@ export function GenieWorkspace() {
     setUser(null);
     setCart(null);
     setActiveOrder(null);
+    setConversationId(null);
+    conversationIdRef.current = null;
     setMessages([]);
   }
 
@@ -156,7 +227,7 @@ export function GenieWorkspace() {
     const trimmed = input.trim();
     if (!trimmed || status === 'streaming' || status === 'submitted') return;
     setInput('');
-    void sendMessage({ text: trimmed });
+    void sendTrackedMessage(trimmed);
   }
 
   if (checkingAuth) {
@@ -218,14 +289,24 @@ export function GenieWorkspace() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-4 grid lg:grid-cols-[1fr_360px] gap-4">
         {/* Chat Column */}
         <section className="bg-white rounded-2xl border border-stone-200 shadow-xs flex flex-col h-[calc(100vh-5.5rem)]">
-          <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
+          <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-medium text-stone-700">
               <Sparkles className="w-4 h-4 text-orange-600" />
               Connected to <code className="bg-stone-100 px-1.5 py-0.5 rounded">/mcp</code> (8 tools)
             </div>
-            <span className="text-[11px] text-stone-400">
-              Hinglish &amp; Voice supported
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-stone-400 hidden sm:inline">
+                Hinglish &amp; Voice supported
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleNewChat()}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 hover:bg-stone-50 text-[11px] font-medium text-stone-700"
+                title="Start a fresh conversation"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" /> New Chat
+              </button>
+            </div>
           </div>
 
           {sseBanner && (
@@ -256,7 +337,7 @@ export function GenieWorkspace() {
                     <button
                       key={q}
                       type="button"
-                      onClick={() => void sendMessage({ text: q })}
+                      onClick={() => void sendTrackedMessage(q)}
                       className="px-3 py-1.5 rounded-full bg-orange-50 hover:bg-orange-100 text-orange-800 text-xs font-medium border border-orange-200 transition"
                     >
                       {q}
@@ -294,7 +375,7 @@ export function GenieWorkspace() {
                       parts={m.parts as Array<{ type: string }>}
                       onQuickAddDish={handleQuickAddDish}
                       onAskMenu={(id, name) =>
-                        void sendMessage({ text: `Show me the menu for ${name} (${id})` })
+                        void sendTrackedMessage(`Show me the menu for ${name} (${id})`)
                       }
                     />
                   )}
