@@ -155,4 +155,104 @@ describe('MCP Streamable HTTP Protocol Integration (/mcp)', () => {
     await transport2.close();
     await client2.close();
   });
+
+  it('rejects unknown/hijacked Mcp-Session-Id and enforces guardrails + idle eviction over MCP', async () => {
+    const tok1 = await request(app)
+      .post('/api/eval/token')
+      .send({ diet: 'jain', allergens: ['peanut'], city: 'Bengaluru', budget: 10000 });
+    const tok2 = await request(app)
+      .post('/api/eval/token')
+      .send({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 1000 });
+    const token1 = tok1.body.token as string;
+    const token2 = tok2.body.token as string;
+
+    const me1 = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token1}`);
+    const me2 = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token2}`);
+    createdUserIds.push(me1.body.user.userId, me2.body.user.userId);
+
+    // Unknown session ID returns 404
+    const unknownRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token1}`,
+        'Mcp-Session-Id': 'non-existent-session',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(unknownRes.status).toBe(404);
+
+    // Connect user 1 with stateful session
+    const client1 = new Client({ name: 'vitest-guard-1', version: '1.0.0' }, { capabilities: {} });
+    const transport1 = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token1}` } },
+    });
+    await client1.connect(transport1);
+    const sid = transport1.sessionId;
+    expect(sid).toBeTruthy();
+
+    // User 2 trying to hijack user 1's Mcp-Session-Id returns 403
+    const hijackRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token2}`,
+        'Mcp-Session-Id': sid!,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+    });
+    expect(hijackRes.status).toBe(403);
+
+    // Dietary violation over MCP (D0001 is veg, not jain)
+    const dietErr = await client1.callTool({
+      name: 'add_to_cart',
+      arguments: { action: 'add', dish_id: 'D0001', quantity: 1 },
+    });
+    expect(dietErr.isError).toBe(true);
+    expect(JSON.stringify(dietErr.content)).toContain('DIETARY_VIOLATION');
+
+    // Allergen violation over MCP (D0015 has peanut)
+    const allergenErr = await client1.callTool({
+      name: 'add_to_cart',
+      arguments: { action: 'add', dish_id: 'D0015', quantity: 1 },
+    });
+    expect(allergenErr.isError).toBe(true);
+    expect(JSON.stringify(allergenErr.content)).toContain('ALLERGEN_VIOLATION');
+
+    // Closed restaurant over MCP (R013)
+    const closedDish = await prisma.dish.findFirstOrThrow({ where: { restaurantId: 'R013' } });
+    const closedErr = await client1.callTool({
+      name: 'add_to_cart',
+      arguments: { action: 'add', dish_id: closedDish.id, quantity: 1 },
+    });
+    expect(closedErr.isError).toBe(true);
+    expect(JSON.stringify(closedErr.content)).toContain('RESTAURANT_CLOSED');
+
+    // High-value >₹2,000 order confirmation enforcement over MCP (7 x D0006 ₹343 = ₹2,401)
+    const addHigh = await client1.callTool({
+      name: 'add_to_cart',
+      arguments: { action: 'add', dish_id: 'D0006', quantity: 7 },
+    });
+    expect(addHigh.isError).not.toBe(true);
+
+    const prevHigh = await client1.callTool({ name: 'preview_order', arguments: {} });
+    expect(prevHigh.isError).not.toBe(true);
+    const highConf = (prevHigh.structuredContent as { confirmation_id: string }).confirmation_id;
+
+    const placeDenied = await client1.callTool({
+      name: 'place_order',
+      arguments: { confirmation_id: highConf },
+    });
+    expect(placeDenied.isError).toBe(true);
+    expect(JSON.stringify(placeDenied.content)).toContain('HIGH_VALUE_CONFIRMATION_REQUIRED');
+
+    // Idle session eviction removes stale sessions
+    expect(mcpRouter.activeSessionCount).toBeGreaterThanOrEqual(1);
+    const evicted = await mcpRouter.evictExpiredSessions(Date.now() + 60 * 60 * 1000);
+    expect(evicted).toBeGreaterThanOrEqual(1);
+    expect(mcpRouter.activeSessionCount).toBe(0);
+
+    await transport1.close();
+    await client1.close();
+  });
 });
