@@ -8,11 +8,15 @@ import type { AuthContext } from '@twiggy/application';
 import { logJson } from '../../observability/logger.js';
 import { registerTwiggyTools } from '../tools/register-tools.js';
 
+const DEFAULT_SESSION_IDLE_TTL_MS = 30 * 60 * 1000;
+const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
 interface McpSessionEntry {
   userId: string;
   server: McpServer;
   transport: StreamableHTTPServerTransport;
   createdAt: number;
+  lastAccessedAt: number;
 }
 
 export function createMcpServerForUser(auth: AuthContext): McpServer {
@@ -33,6 +37,37 @@ export function createMcpServerForUser(auth: AuthContext): McpServer {
 
 export class McpHttpRouter {
   private readonly sessions = new Map<string, McpSessionEntry>();
+  private readonly sessionIdleTtlMs: number;
+  private readonly sweepTimer: NodeJS.Timeout;
+
+  constructor(sessionIdleTtlMs = DEFAULT_SESSION_IDLE_TTL_MS) {
+    this.sessionIdleTtlMs = sessionIdleTtlMs;
+    this.sweepTimer = setInterval(() => {
+      void this.evictExpiredSessions();
+    }, SWEEP_INTERVAL_MS);
+    this.sweepTimer.unref();
+  }
+
+  get activeSessionCount(): number {
+    return this.sessions.size;
+  }
+
+  async evictExpiredSessions(now = Date.now()): Promise<number> {
+    let evicted = 0;
+    for (const [sid, entry] of this.sessions.entries()) {
+      if (now - entry.lastAccessedAt >= this.sessionIdleTtlMs) {
+        this.sessions.delete(sid);
+        await entry.transport.close();
+        await entry.server.close();
+        evicted += 1;
+        logJson('info', 'Evicted idle MCP session', {
+          sessionId: sid,
+          userId: entry.userId,
+        });
+      }
+    }
+    return evicted;
+  }
 
   async handleRequest(req: Request, res: Response): Promise<void> {
     const auth = req.userAuth!;
@@ -60,6 +95,7 @@ export class McpHttpRouter {
         return;
       }
 
+      existing.lastAccessedAt = Date.now();
       await existing.transport.handleRequest(req as unknown as IncomingMessage, res, req.body);
       return;
     }
@@ -74,11 +110,13 @@ export class McpHttpRouter {
         sessionIdGenerator: () => crypto.randomUUID(),
         onsessioninitialized: (sid) => {
           initializedSessionId = sid;
+          const ts = Date.now();
           this.sessions.set(sid, {
             userId: auth.userId,
             server,
             transport,
-            createdAt: Date.now(),
+            createdAt: ts,
+            lastAccessedAt: ts,
           });
           logJson('info', 'MCP session initialized', {
             sessionId: sid,
@@ -124,6 +162,7 @@ export class McpHttpRouter {
   }
 
   async closeAll(): Promise<void> {
+    clearInterval(this.sweepTimer);
     for (const entry of this.sessions.values()) {
       await entry.transport.close();
       await entry.server.close();
