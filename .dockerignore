@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+out/
+build/
+coverage/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+.pgdata/
+*.log
+*.tsbuildinfo
+playwright-report/
+test-results/
+data/twiggy_genie_v1.zip
