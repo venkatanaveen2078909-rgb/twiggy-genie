@@ -12,7 +12,7 @@ import { metrics } from './observability/metrics.js';
 import { authRouter, profileRouter } from './routes/auth.js';
 import { commerceRouter } from './routes/commerce.js';
 import { evalRouter } from './routes/eval.js';
-import { healthRouter } from './routes/health.js';
+import { createHealthRouter } from './routes/health.js';
 
 export function createApp() {
   const config = loadConfig();
@@ -81,7 +81,7 @@ export function createApp() {
   app.use(apiLimiter);
 
   // Public health & readiness
-  app.use('/', healthRouter);
+  app.use('/', createHealthRouter(() => mcpRouter.activeSessionCount));
 
   // Mandatory evaluation token endpoint: POST /api/eval/token
   app.use('/api/eval', evalRouter);
