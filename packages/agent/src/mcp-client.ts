@@ -1,7 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { jsonSchema, tool, type ToolSet } from 'ai';
-import { loadConfig } from '@twiggy/config';
 
 export interface McpToolTrace {
   toolName: string;
@@ -25,8 +24,9 @@ export async function connectUserMcpTools(
   bearerToken: string,
   mcpUrl?: string
 ): Promise<ConnectedMcpToolset> {
-  const config = loadConfig();
-  const targetUrl = new URL(mcpUrl ?? config.MCP_SERVER_URL);
+  const targetUrl = new URL(
+    mcpUrl ?? process.env.MCP_SERVER_URL ?? 'http://localhost:4000/mcp'
+  );
 
   const client = new Client(
     { name: 'twiggy-genie-web-agent', version: '1.0.0' },
