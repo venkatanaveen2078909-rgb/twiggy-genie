@@ -3,9 +3,8 @@ services:
     name: twiggy-genie-api
     runtime: docker
     dockerfilePath: ./Dockerfile.api
-    # Recommended: starter (always-on so OrderSimulatorWorker never sleeps).
-    # Switch to "free" for zero-cost testing (sleeps after 15m idle).
-    plan: starter
+    # Free tier ($0/mo). Note: sleeps after 15m idle; switch to "starter" for always-on worker.
+    plan: free
     healthCheckPath: /ready
     envVars:
       - key: NODE_ENV
