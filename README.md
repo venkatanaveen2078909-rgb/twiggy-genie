@@ -101,9 +101,11 @@ Response:
 - [x] PostgreSQL Row-Level Security (RLS), optimistic cart locking, Serializable checkout, idempotency keys
 - [x] Durable `BackgroundJob` order simulator (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`) + authenticated SSE stream
 - [x] Genie Next.js streaming UI (`@ai-sdk/google` + `/mcp`), collapsible MCP tool trace (G1), preference memory (G2), SSE tracker (G3), and DB-backed conversation history persistence
+- [x] Complete Profile & Guardrails UI modal (edits `diet`, `allergens`, `city`, `budgetInr`, and `deliveryAddress` persisted in PostgreSQL)
 - [x] One-command MCP smoke verification (`npm run smoke:mcp`)
-- [x] Production deployment blueprint ([render.yaml](render.yaml)), `.dockerignore`, and enhanced `/ready` observability
+- [x] Production deployment blueprint ([render.yaml](render.yaml)), `.dockerignore`, dynamic `PORT`/`0.0.0.0` binding, and enhanced `/ready` observability
 - [x] External MCP client setup guide ([docs/mcp-clients.md](docs/mcp-clients.md)) for MCP Inspector, Cursor, and Claude Desktop
+- [x] CI workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) including Playwright E2E + manual live eval workflow ([.github/workflows/evals.yml](.github/workflows/evals.yml))
 - [x] Bonus: Hinglish intent normalization & browser Voice ordering (Web Speech API with text fallback)
 - [x] Evaluation runner (`evals/run_evals.ts`) & Playwright E2E test suite
 
@@ -112,8 +114,20 @@ Response:
 ## Supported Browsers & Deployment Notes
 
 - **Supported Browsers:** Chrome, Edge, Safari, Firefox (Voice input uses Web Speech API where supported and falls back cleanly to text input elsewhere).
-- **Deployment URLs:** Configured for local Docker Compose (`http://localhost:3000` web, `http://localhost:4000` API, `http://localhost:4000/mcp` MCP). No remote cloud deployment has been provisioned from this local environment.
-- **Evaluation Metrics:** End-to-end live evaluation against `gemini-2.5-flash` and the real `/mcp` server (`npx tsx evals/run_evals.ts --limit=25`) achieved **100% task success (25/25)** with **0 diet, 0 allergen, 0 budget, and 0 closed-restaurant violations**, avg `4.28` MCP tool calls/intent, avg `14,172 ms` latency, `647,386` measured tokens, and `~$0.0996` estimated cost. See [evals/reports/latest.md](evals/reports/latest.md) and [evals/reports/latest.json](evals/reports/latest.json).
+- **Deployment URLs:** Configured for Docker Compose locally and [render.yaml](render.yaml) for Render cloud deployment. **No public cloud deployment has been provisioned yet** from this local environment (no Render credentials/billing configured).
+- **Evaluation Metrics (Strict 4-Dimension Harness):** End-to-end live evaluation against `gemini-2.5-flash` and the real `/mcp` server (`npx tsx evals/run_evals.ts --limit=25 --delay-ms=6000`) using sidecar expectations ([intent-expectations.json](evals/fixtures/intent-expectations.json)) and persisted DB state checks:
+  - **Task fulfillment rate:** `60%` (`15/25`) — unsafe/unavailable requests are never falsely counted as fulfillment
+  - **Safe handling rate:** `88%` (`22/25`) *(intents #5 and #19 refused safely in prose, conservatively flagged by strict refusal keywords)*
+  - **Constraint satisfaction:** `96%` (`24/25`)
+  - **Interaction correctness:** `100%`
+  - **Violations:** `0` diet, `0` allergen, `0` budget, **`1` ETA** (Intent #1 `preview_order` ETA `38 min > 30 min`), `0` closed-restaurant, `0` confirmation, `0` prompt-injection
+  - **Avg MCP calls / Latency / Tokens / Est. Cost:** `3.8` calls, `23,409 ms`, `562,348` tokens, `~$0.0864` *(estimated at `$0.15/1M` input and `$0.60/1M` output; separate from provider billing)*
+  - See [evals/reports/latest.md](evals/reports/latest.md), [evals/reports/latest.json](evals/reports/latest.json), and preserved baseline [evals/reports/baseline_2026-12-26.md](evals/reports/baseline_2026-12-26.md).
+
+### Key Engineering & Walkthrough Notes
+1. **Why `confirmation_id` lives in PostgreSQL (not LLM context):** Restaurant descriptions contain adversarial prompt injections claiming pre-approval (`R041`, `R096`, `R111`). Storing `OrderConfirmation` in PostgreSQL binds each single-use ID to `userId`, `cartVersion`, SHA-256 `cartHash`, 5-minute TTL, and `requiresHighValueApproval` (`> ₹2,000`), consumed atomically inside a `Serializable` transaction.
+2. **Ask vs. act policy:** Ambiguous requests (`"something nice"`, `"make it two"` on empty cart) ask one concise clarifying question; unsafe diet/allergen requests refuse and offer safe alternatives; ordering always requires `preview_order` + explicit confirmation (plus a second confirmation above `₹2,000`).
+3. **Original budget evaluation failure & fix:** In the initial 2-intent live smoke eval, Intent #1 called `preview_order({})` without forwarding `explicit_budget_inr: 300`, producing a `₹321` total after fees/GST. Updating [genie-agent.ts](packages/agent/src/genie-agent.ts) (`ee41ded`) to always forward `explicit_budget_inr` eliminated budget violations across all 25 intents (`budgetViolations: 0`). The subsequent strict ETA harness surfaced one remaining live defect on Intent #1 (`preview_order.eta_minutes: 38 > 30`).
 
 ---
 
