@@ -196,6 +196,45 @@ export async function previewOrder(
     const maxPrep = Math.max(...cart.items.map((i) => i.dish.prepMinutes));
     const etaMinutes = computeDeliveryEtaMinutes(maxPrep, dist.distanceKm, config.etaConfig);
 
+    if (input.max_eta !== undefined && etaMinutes > input.max_eta) {
+      const slowestDishes = cart.items
+        .map((i) => ({
+          dish_id: i.dishId,
+          dish_name: i.dish.name,
+          prep_minutes: i.dish.prepMinutes,
+          eta_minutes: computeDeliveryEtaMinutes(i.dish.prepMinutes, dist.distanceKm, config.etaConfig),
+        }))
+        .filter((d) => d.eta_minutes > input.max_eta!);
+
+      await tx.auditLog.create({
+        data: {
+          userId: ctx.userId,
+          actorType: 'USER',
+          action: 'PREVIEW_REJECTED_ETA_EXCEEDED',
+          entityType: 'Cart',
+          entityId: cart.id,
+          correlationId: crypto.randomUUID(),
+          outcome: 'DENIED',
+          metadata: {
+            etaMinutes,
+            maxEta: input.max_eta,
+            slowestDishes,
+          },
+        },
+      });
+
+      throw new GuardrailViolationError(
+        'ETA_EXCEEDED',
+        `Cart delivery ETA (${etaMinutes} min) exceeds your requested maximum of ${input.max_eta} min.`,
+        {
+          eta_minutes: etaMinutes,
+          max_eta: input.max_eta,
+          overage_minutes: etaMinutes - input.max_eta,
+          slowest_dishes: slowestDishes,
+        }
+      );
+    }
+
     const highValueApproved = breakdown.requiresHighValueApproval
       ? Boolean(input.confirm_high_value)
       : true;

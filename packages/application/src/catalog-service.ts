@@ -47,6 +47,8 @@ export interface RestaurantSearchItem {
     veg_type: string;
     jain_friendly: boolean;
     spice_level: number;
+    prep_minutes: number;
+    eta_minutes: number;
   }>;
 }
 
@@ -61,6 +63,7 @@ export interface MenuDishView {
   allergens_verified: boolean;
   price_inr: number;
   prep_minutes: number;
+  eta_minutes: number;
   rating: number;
   is_available: boolean;
   eligible_for_user: boolean;
@@ -141,38 +144,42 @@ export async function searchRestaurants(
       r.cuisine.toLowerCase().includes(queryLower) ||
       r.safeDescription.toLowerCase().includes(queryLower);
 
-    const eligibleDishes = r.dishes.filter((d) => {
-      if (!dietaryPolicy.evaluate(effectiveDiet, d).allowed) return false;
-      if (!allergenPolicy.evaluate(profile.allergens, d).safe) return false;
-      if (input.max_price !== undefined && d.priceInr > input.max_price) return false;
-      if (queryLower && !restNameOrCuisineMatches && !d.name.toLowerCase().includes(queryLower)) {
-        return false;
-      }
-      return true;
-    });
-
-    if (eligibleDishes.length === 0) {
-      continue;
-    }
-
-    const minPrep = Math.min(...eligibleDishes.map((d) => d.prepMinutes));
     const dist = distanceProvider.calculateDistanceKm(
       userCoords,
       { lat: r.lat, lng: r.lng },
       r.city
     );
-    const etaMinutes = computeDeliveryEtaMinutes(minPrep, dist.distanceKm, config.etaConfig);
 
-    if (input.max_eta !== undefined && etaMinutes > input.max_eta) {
+    const eligibleDishesWithEta = r.dishes
+      .filter((d) => {
+        if (!dietaryPolicy.evaluate(effectiveDiet, d).allowed) return false;
+        if (!allergenPolicy.evaluate(profile.allergens, d).safe) return false;
+        if (input.max_price !== undefined && d.priceInr > input.max_price) return false;
+        if (queryLower && !restNameOrCuisineMatches && !d.name.toLowerCase().includes(queryLower)) {
+          return false;
+        }
+        return true;
+      })
+      .map((d) => ({
+        dish: d,
+        etaMinutes: computeDeliveryEtaMinutes(d.prepMinutes, dist.distanceKm, config.etaConfig),
+      }))
+      .filter((entry) =>
+        input.max_eta !== undefined ? entry.etaMinutes <= input.max_eta : true
+      );
+
+    if (eligibleDishesWithEta.length === 0) {
       continue;
     }
+
+    const etaMinutes = Math.min(...eligibleDishesWithEta.map((e) => e.etaMinutes));
 
     const openCheck = isRestaurantOpen(r, config.openHoursMode, now);
     if (!input.include_closed && !openCheck.open) {
       continue;
     }
 
-    const minPrice = Math.min(...eligibleDishes.map((d) => d.priceInr));
+    const minPrice = Math.min(...eligibleDishesWithEta.map((e) => e.dish.priceInr));
 
     results.push({
       id: r.id,
@@ -189,15 +196,17 @@ export async function searchRestaurants(
       distance_km: dist.distanceKm,
       distance_method: dist.method,
       eta_minutes: etaMinutes,
-      matching_dish_count: eligibleDishes.length,
+      matching_dish_count: eligibleDishesWithEta.length,
       min_matching_price_inr: minPrice,
-      sample_matching_dishes: eligibleDishes.slice(0, 3).map((d) => ({
+      sample_matching_dishes: eligibleDishesWithEta.slice(0, 3).map(({ dish: d, etaMinutes: dEta }) => ({
         id: d.id,
         name: d.name,
         price_inr: d.priceInr,
         veg_type: d.vegType,
         jain_friendly: d.jainFriendly,
         spice_level: d.spiceLevel,
+        prep_minutes: d.prepMinutes,
+        eta_minutes: dEta,
       })),
     });
   }
@@ -306,6 +315,13 @@ export async function getMenu(
     if (input.max_price !== undefined && d.priceInr > input.max_price) continue;
     if (input.max_spice !== undefined && d.spiceLevel > input.max_spice) continue;
 
+    const dishEtaMinutes = computeDeliveryEtaMinutes(
+      d.prepMinutes,
+      dist.distanceKm,
+      config.etaConfig
+    );
+    if (input.max_eta !== undefined && dishEtaMinutes > input.max_eta) continue;
+
     const reasons: string[] = [];
     if (!d.isAvailable) reasons.push('Currently unavailable');
     const dietCheck = dietaryPolicy.evaluate(profile.diet, d);
@@ -327,6 +343,7 @@ export async function getMenu(
       allergens_verified: d.allergensVerified,
       price_inr: d.priceInr,
       prep_minutes: d.prepMinutes,
+      eta_minutes: dishEtaMinutes,
       rating: d.rating,
       is_available: d.isAvailable,
       eligible_for_user: eligible,

@@ -114,7 +114,7 @@ export function registerTwiggyTools(server: McpServer, auth: AuthContext): void 
     {
       title: 'Get Restaurant Menu',
       description:
-        'Retrieve dishes for a restaurant with prices, spice level, allergens, prep minutes, and per-user dietary/allergen eligibility.',
+        'Retrieve dishes for a restaurant with prices, spice level, allergens, prep minutes, individual dish ETA, and per-user dietary/allergen eligibility.',
       inputSchema: GetMenuInputSchema.shape,
       annotations: { readOnlyHint: true },
     },
@@ -162,7 +162,7 @@ export function registerTwiggyTools(server: McpServer, auth: AuthContext): void 
     {
       title: 'Preview Order',
       description:
-        'Mandatory pre-checkout checkpoint. Validates diet, allergens, availability, and budget, and issues a short-lived confirmation_id.',
+        'Mandatory pre-checkout checkpoint. Validates diet, allergens, availability, explicit budget, and explicit max_eta, and issues a short-lived confirmation_id.',
       inputSchema: PreviewOrderInputSchema.shape,
       annotations: { readOnlyHint: false },
     },

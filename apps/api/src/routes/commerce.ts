@@ -57,6 +57,7 @@ commerceRouter.get('/restaurants/:id/menu', async (req, res, next) => {
       query: typeof q.query === 'string' ? q.query : undefined,
       max_price: q.max_price ? Number(q.max_price) : undefined,
       max_spice: q.max_spice !== undefined ? Number(q.max_spice) : undefined,
+      max_eta: q.max_eta ? Number(q.max_eta) : undefined,
       only_eligible: q.only_eligible === 'true',
     });
     res.status(200).json(result);

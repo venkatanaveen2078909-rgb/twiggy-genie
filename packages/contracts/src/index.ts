@@ -68,6 +68,7 @@ export const GetMenuInputSchema = z.object({
   query: z.string().trim().min(1).optional().describe('Filter dishes by name'),
   max_price: z.number().positive().optional().describe('Maximum dish price in INR'),
   max_spice: z.number().int().min(0).max(5).optional().describe('Maximum spice level (0-5)'),
+  max_eta: z.number().positive().optional().describe('Maximum individual dish delivery ETA in minutes'),
   only_eligible: z.boolean().optional().default(false).describe('Return only dishes compliant with user diet and allergens'),
 });
 export type GetMenuInput = z.infer<typeof GetMenuInputSchema>;
@@ -85,6 +86,7 @@ export type ViewCartInput = z.infer<typeof ViewCartInputSchema>;
 
 export const PreviewOrderInputSchema = z.object({
   explicit_budget_inr: z.number().positive().optional().describe('Explicit budget ceiling from the user request in INR'),
+  max_eta: z.number().positive().optional().describe('Explicit maximum delivery ETA in minutes requested by the user'),
   confirm_high_value: z.boolean().optional().default(false).describe('Explicit user confirmation for orders exceeding ₹2,000'),
 });
 export type PreviewOrderInput = z.infer<typeof PreviewOrderInputSchema>;
