@@ -21,7 +21,11 @@ import {
 import { prisma } from '@twiggy/database';
 import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
-import { orderEventsBus, type OrderSseEventPayload } from '../workers/order-simulator.js';
+import {
+  orderEventsBus,
+  processDueOrderJobs,
+  type OrderSseEventPayload,
+} from '../workers/order-simulator.js';
 
 export const commerceRouter = Router();
 
@@ -140,6 +144,7 @@ commerceRouter.post('/orders', async (req, res, next) => {
 
 commerceRouter.get('/orders', async (req, res, next) => {
   try {
+    await processDueOrderJobs().catch(() => {});
     const orders = await listOrders(req.userAuth!);
     res.status(200).json({ orders });
   } catch (err) {
@@ -149,6 +154,7 @@ commerceRouter.get('/orders', async (req, res, next) => {
 
 commerceRouter.get('/orders/:id', async (req, res, next) => {
   try {
+    await processDueOrderJobs().catch(() => {});
     const order = await trackOrder(req.userAuth!, { order_id: String(req.params.id) });
     res.status(200).json({ order });
   } catch (err) {
@@ -183,7 +189,8 @@ commerceRouter.get('/orders/:id/events', async (req, res, next) => {
         ? Number(lastEventHeader)
         : 0;
 
-    // Verifies ownership & fetches missed events before opening stream
+    // Verifies ownership & advances any due simulator jobs before opening stream
+    await processDueOrderJobs().catch(() => {});
     const missedEvents = await getOrderEventsSince(auth, orderId, lastSeq);
 
     res.setHeader('Content-Type', 'text/event-stream');
@@ -222,8 +229,16 @@ commerceRouter.get('/orders/:id/events', async (req, res, next) => {
       res.write(': heartbeat\n\n');
     }, 15_000);
 
+    const serverlessPoller =
+      process.env.VERCEL === '1'
+        ? setInterval(() => {
+            void processDueOrderJobs().catch(() => {});
+          }, 3_000)
+        : null;
+
     req.on('close', () => {
       clearInterval(heartbeat);
+      if (serverlessPoller) clearInterval(serverlessPoller);
       orderEventsBus.off(channel, onEvent);
       res.end();
     });

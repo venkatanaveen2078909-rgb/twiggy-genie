@@ -74,6 +74,30 @@ export class McpHttpRouter {
     const rawSessionId = req.headers['mcp-session-id'];
     const sessionId = typeof rawSessionId === 'string' ? rawSessionId : undefined;
 
+    // Stateless serverless mode (e.g., Vercel Functions where requests may hit different instances)
+    const isStateless = process.env.VERCEL === '1' || process.env.MCP_STATELESS === 'true';
+    if (isStateless) {
+      if (req.method === 'POST') {
+        const server = createMcpServerForUser(auth);
+        const transport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: undefined,
+        });
+        res.on('close', () => {
+          void transport.close();
+          void server.close();
+        });
+        await server.connect(transport);
+        await transport.handleRequest(req as unknown as IncomingMessage, res, req.body);
+        return;
+      }
+      res.status(405).json({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Method not allowed in stateless MCP mode.' },
+        id: null,
+      });
+      return;
+    }
+
     if (sessionId) {
       const existing = this.sessions.get(sessionId);
       if (!existing) {
