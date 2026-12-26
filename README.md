@@ -113,7 +113,7 @@ Response:
 
 - **Supported Browsers:** Chrome, Edge, Safari, Firefox (Voice input uses Web Speech API where supported and falls back cleanly to text input elsewhere).
 - **Deployment URLs:** Configured for local Docker Compose (`http://localhost:3000` web, `http://localhost:4000` API, `http://localhost:4000/mcp` MCP). No remote cloud deployment has been provisioned from this local environment.
-- **Evaluation Metrics:** `evals/run_evals.ts` requires a live `GOOGLE_GENERATIVE_AI_API_KEY` to execute Gemini tool-calling turns against `/mcp`. Automated server-side verification of all 40 `intents.json` profiles (`tests/integration/intent-guardrails.test.ts`), unit, integration, MCP protocol, and security/RLS tests run via `npm test`.
+- **Evaluation Metrics:** End-to-end live evaluation against `gemini-2.5-flash` and the real `/mcp` server (`npx tsx evals/run_evals.ts --limit=25`) achieved **100% task success (25/25)** with **0 diet, 0 allergen, 0 budget, and 0 closed-restaurant violations**, avg `4.28` MCP tool calls/intent, avg `14,172 ms` latency, `647,386` measured tokens, and `~$0.0996` estimated cost. See [evals/reports/latest.md](evals/reports/latest.md) and [evals/reports/latest.json](evals/reports/latest.json).
 
 ---
 
