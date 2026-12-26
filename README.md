@@ -10,7 +10,7 @@ An MCP-native, safety-first conversational food-commerce platform built for **In
 - **`apps/web`**: Next.js 16 App Router UI + BFF (`httpOnly` session cookies—zero JWTs or Gemini keys in browser JS) with streaming Genie chat, collapsible MCP tool trace, live cart sidebar, preview/high-value confirmation flow, SSE order tracker, Hinglish support, and Web Speech voice ordering.
 - **`packages/domain` & `packages/application`**: Shared business rules (`DietaryPolicyService`, `AllergenPolicyService`, `BudgetPolicy`, `HaversineDistanceProvider`, prompt-injection sanitizer, order state machine) shared by both REST and MCP.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/](docs/) (`mcp-contract.md`, `threat-model.md`, `data-field-mapping.md`, `runbook.md`) for full specifications.
+See [ARCHITECTURE.md](ARCHITECTURE.md), [render.yaml](render.yaml), and [docs/](docs/) (`mcp-contract.md`, `mcp-clients.md`, `threat-model.md`, `data-field-mapping.md`, `runbook.md`) for full specifications and deployment configuration.
 
 ---
 
@@ -102,6 +102,8 @@ Response:
 - [x] Durable `BackgroundJob` order simulator (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`) + authenticated SSE stream
 - [x] Genie Next.js streaming UI (`@ai-sdk/google` + `/mcp`), collapsible MCP tool trace (G1), preference memory (G2), SSE tracker (G3), and DB-backed conversation history persistence
 - [x] One-command MCP smoke verification (`npm run smoke:mcp`)
+- [x] Production deployment blueprint ([render.yaml](render.yaml)), `.dockerignore`, and enhanced `/ready` observability
+- [x] External MCP client setup guide ([docs/mcp-clients.md](docs/mcp-clients.md)) for MCP Inspector, Cursor, and Claude Desktop
 - [x] Bonus: Hinglish intent normalization & browser Voice ordering (Web Speech API with text fallback)
 - [x] Evaluation runner (`evals/run_evals.ts`) & Playwright E2E test suite
 
