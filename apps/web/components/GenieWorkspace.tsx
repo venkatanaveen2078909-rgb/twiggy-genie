@@ -25,6 +25,8 @@ const QUICK_PROMPTS = [
   'Track my last order',
 ];
 
+const ALLERGEN_OPTIONS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
+
 export function GenieWorkspace() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -37,8 +39,12 @@ export function GenieWorkspace() {
   const [sseBanner, setSseBanner] = useState<string | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [editDiet, setEditDiet] = useState<UserProfile['diet']>('veg');
+  const [editAllergens, setEditAllergens] = useState<string[]>([]);
   const [editBudget, setEditBudget] = useState('');
   const [editCity, setEditCity] = useState('Bengaluru');
+  const [editAddress, setEditAddress] = useState('');
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const transport = useMemo(() => new DefaultChatTransport({ api: '/api/chat' }), []);
@@ -148,8 +154,10 @@ export function GenieWorkspace() {
           const data = await res.json();
           setUser(data.user);
           setEditDiet(data.user.diet);
+          setEditAllergens(data.user.allergens ?? []);
           setEditCity(data.user.city);
           setEditBudget(data.user.budgetInr ? String(data.user.budgetInr) : '');
+          setEditAddress(data.user.deliveryAddress ?? '');
           await Promise.all([refreshCartAndOrders(), loadLatestConversation()]);
         }
       })
@@ -163,8 +171,10 @@ export function GenieWorkspace() {
   async function handleAuthenticated(u: UserProfile) {
     setUser(u);
     setEditDiet(u.diet);
+    setEditAllergens(u.allergens ?? []);
     setEditCity(u.city);
     setEditBudget(u.budgetInr ? String(u.budgetInr) : '');
+    setEditAddress(u.deliveryAddress ?? '');
     setConversationId(null);
     conversationIdRef.current = null;
     setMessages([]);
@@ -203,22 +213,42 @@ export function GenieWorkspace() {
     }
   }
 
+  function toggleEditAllergen(item: string) {
+    setEditAllergens((prev) =>
+      prev.includes(item) ? prev.filter((a) => a !== item) : [...prev, item]
+    );
+  }
+
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/proxy/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        diet: editDiet,
-        city: editCity,
-        budgetInr: editBudget ? Number(editBudget) : null,
-      }),
-    });
-    if (res.ok) {
+    setProfileSaving(true);
+    setProfileError(null);
+    try {
+      const res = await fetch('/api/proxy/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          diet: editDiet,
+          allergens: editAllergens,
+          city: editCity,
+          budgetInr: editBudget ? Number(editBudget) : null,
+          deliveryAddress: editAddress.trim() || null,
+        }),
+      });
       const data = await res.json();
+      if (!res.ok) {
+        setProfileError(data?.error?.message ?? 'Failed to save profile.');
+        return;
+      }
       setUser(data.profile);
+      setEditAllergens(data.profile.allergens ?? []);
+      setEditAddress(data.profile.deliveryAddress ?? '');
       setShowProfileModal(false);
       await refreshCartAndOrders();
+    } catch {
+      setProfileError('Network error while saving profile.');
+    } finally {
+      setProfileSaving(false);
     }
   }
 
@@ -477,6 +507,45 @@ export function GenieWorkspace() {
                 className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700 mb-1">
+                Delivery Address
+              </label>
+              <input
+                type="text"
+                value={editAddress}
+                onChange={(e) => setEditAddress(e.target.value)}
+                placeholder="e.g. 42 Indiranagar 100ft Rd, Bengaluru"
+                maxLength={300}
+                className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700 mb-1">
+                Allergens to Exclude
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {ALLERGEN_OPTIONS.map((a) => (
+                  <button
+                    type="button"
+                    key={a}
+                    onClick={() => toggleEditAllergen(a)}
+                    className={`px-2.5 py-1 rounded-full text-xs border transition ${
+                      editAllergens.includes(a)
+                        ? 'bg-red-50 border-red-300 text-red-700 font-medium'
+                        : 'bg-stone-50 border-stone-200 text-stone-600'
+                    }`}
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {profileError && (
+              <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">
+                {profileError}
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -487,9 +556,10 @@ export function GenieWorkspace() {
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs rounded-lg bg-orange-600 text-white font-semibold"
+                disabled={profileSaving}
+                className="px-4 py-2 text-xs rounded-lg bg-orange-600 text-white font-semibold disabled:opacity-50"
               >
-                Save Changes
+                {profileSaving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </form>

@@ -7,6 +7,7 @@ export interface UserProfile {
   allergens: string[];
   city: string;
   budgetInr: number | null;
+  deliveryAddress?: string | null;
 }
 
 export interface CartItem {

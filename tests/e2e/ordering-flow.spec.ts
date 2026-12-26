@@ -26,6 +26,17 @@ test.describe('Twiggy Genie Browser Flow', () => {
 
     await expect(page.getByText('Live Cart')).toBeVisible();
 
+    // 2b. Edit Profile modal (delivery address & allergens) and verify persistence across reload
+    await page.getByTitle('Edit dietary & budget profile').click();
+    await page.getByPlaceholder('e.g. 42 Indiranagar 100ft Rd, Bengaluru').fill('42 Indiranagar 100ft Rd, Bengaluru');
+    await page.getByRole('button', { name: 'dairy', exact: true }).click();
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText(/No peanut, dairy|No dairy, peanut/)).toBeVisible();
+    await page.reload();
+    await page.getByTitle('Edit dietary & budget profile').click();
+    await expect(page.getByPlaceholder('e.g. 42 Indiranagar 100ft Rd, Bengaluru')).toHaveValue('42 Indiranagar 100ft Rd, Bengaluru');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
     // 3. Add eligible dish D0001 via authenticated BFF proxy inside browser session
     const addRes = await page.evaluate(async () => {
       const r = await fetch('/api/proxy/cart/items', {
