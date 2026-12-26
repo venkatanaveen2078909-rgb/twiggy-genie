@@ -21,8 +21,11 @@ export function createApp() {
 
   app.set('trust proxy', 1);
 
+  const helmetFn = (
+    typeof helmet === 'function' ? helmet : (helmet as unknown as { default: unknown }).default
+  ) as (options?: Record<string, unknown>) => express.RequestHandler;
   app.use(
-    helmet({
+    helmetFn({
       contentSecurityPolicy: false,
     })
   );
@@ -72,7 +75,12 @@ export function createApp() {
   });
 
   // Rate limiting (generous in test/eval, stricter on auth)
-  const apiLimiter = rateLimit({
+  const rateLimitFn = (
+    typeof rateLimit === 'function'
+      ? rateLimit
+      : (rateLimit as unknown as { default: unknown }).default
+  ) as (options?: Record<string, unknown>) => express.RequestHandler;
+  const apiLimiter = rateLimitFn({
     windowMs: 60_000,
     max: config.NODE_ENV === 'test' ? 5000 : 300,
     standardHeaders: true,
