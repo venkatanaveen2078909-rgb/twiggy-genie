@@ -8,10 +8,11 @@ import { OrderSimulatorWorker } from './workers/order-simulator.js';
 const config = loadConfig();
 const { app, mcpRouter } = createApp();
 const worker = new OrderSimulatorWorker();
+const port = Number(process.env.PORT) || config.API_PORT;
 
-const server = app.listen(config.API_PORT, () => {
+const server = app.listen(port, '0.0.0.0', () => {
   logJson('info', 'Twiggy Genie API & MCP server listening', {
-    port: config.API_PORT,
+    port,
     mcpPath: '/mcp',
     openHoursMode: config.openHoursMode,
   });

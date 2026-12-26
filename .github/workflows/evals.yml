@@ -1,0 +1,70 @@
+name: Live Gemini Evaluations
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Number of intents from intents.json to evaluate (25-40)'
+        required: false
+        default: '25'
+      delay_ms:
+        description: 'Delay between intents in ms (rate-limit pacing)'
+        required: false
+        default: '6000'
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: twiggy_genie
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/twiggy_genie?schema=public
+      JWT_SECRET: ci-eval-jwt-secret-must-be-32-chars-minimum
+      GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+      AI_PROVIDER: google
+      AI_MODEL_ID: gemini-2.5-flash
+      OPEN_HOURS_MODE: flag
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client, migrate & seed
+        run: |
+          npm run prisma:generate
+          npm run prisma:migrate
+          npm run seed
+
+      - name: Run live Gemini end-to-end evaluations
+        run: npx tsx evals/run_evals.ts --limit=${{ github.event.inputs.limit }} --delay-ms=${{ github.event.inputs.delay_ms }}
+
+      - name: Upload evaluation report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: twiggy-genie-eval-report
+          path: |
+            evals/reports/latest.json
+            evals/reports/latest.md
