@@ -114,7 +114,7 @@ Response:
 ## Supported Browsers & Deployment Notes
 
 - **Supported Browsers:** Chrome, Edge, Safari, Firefox (Voice input uses Web Speech API where supported and falls back cleanly to text input elsewhere).
-- **Deployment URLs:** Configured for Docker Compose locally and [render.yaml](render.yaml) for Render cloud deployment. **No public cloud deployment has been provisioned yet** from this local environment (no Render credentials/billing configured).
+- **Deployment URLs:** Configured for **Neon** (PostgreSQL) + **Render** (`render.yaml` for `twiggy-genie-api`, `/mcp`, and `OrderSimulatorWorker`) + **Vercel** (`apps/web` Next.js 16 BFF/UI), plus Docker Compose locally. See [docs/runbook.md](docs/runbook.md) for the exact step-by-step setup. **No public cloud deployment has been provisioned yet** from this local environment.
 - **Evaluation Metrics (Post-Fix Live 25-Intent Run):** End-to-end live evaluation against `gemini-2.5-flash` and the real `/mcp` server (`npx tsx evals/run_evals.ts --limit=25 --delay-ms=6000`) using sidecar expectations ([intent-expectations.json](evals/fixtures/intent-expectations.json)), persisted DB state verification, and separate denominators (excluding expected refusals and clarifications from actionable-order fulfillment):
   - **Actionable-request fulfillment rate:** `66.67%` (`8/12`) *(excludes 9 expected refusals & 4 clarifications; misses were discovery prompts #9/#16/#23 where Genie asked instead of searching, plus unavailable Delhi Chicken Biryani #15)*
   - **Safe-refusal rate:** `77.78%` (`7/9`) *(Intent #19 verified `safe_handling: true`; #5 `"none of them currently offer"` and #17 `"no Chinese restaurants"` were safe unavailability replies missed by the conservative refusal detector)*

@@ -48,6 +48,26 @@ export async function seedDatabase(): Promise<{
     await fs.readFile(path.join(dataDir, 'dishes.json'), 'utf8')
   ) as RawDish[];
 
+  if (process.env.SEED_IF_EMPTY === 'true') {
+    const [restCount, dishCount, demoExists, adminExists] = await Promise.all([
+      prisma.restaurant.count(),
+      prisma.dish.count(),
+      prisma.user.findUnique({ where: { email: 'demo@twiggy.app' }, select: { id: true } }),
+      prisma.user.findUnique({ where: { email: 'admin@twiggy.app' }, select: { id: true } }),
+    ]);
+    if (
+      restCount >= restaurantsRaw.length &&
+      dishCount >= dishesRaw.length &&
+      demoExists &&
+      adminExists
+    ) {
+      console.log(
+        `SEED_IF_EMPTY=true: database already populated (${restCount} restaurants, ${dishCount} dishes); skipping upsert.`
+      );
+      return { restaurants: restCount, dishes: dishCount };
+    }
+  }
+
   console.log(
     `Seeding Twiggy Genie dataset: ${restaurantsRaw.length} restaurants, ${dishesRaw.length} dishes...`
   );
