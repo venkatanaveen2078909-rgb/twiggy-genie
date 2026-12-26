@@ -66,6 +66,28 @@ async function main() {
 
   const limitArg = process.argv.find((a) => a.startsWith('--limit='));
   const limit = limitArg ? Number(limitArg.split('=')[1]) : 40;
+  const delayArg = process.argv.find((a) => a.startsWith('--delay-ms='));
+  const delayMs = delayArg ? Number(delayArg.split('=')[1]) : 5000;
+
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function runTurnWithRetry(fn: () => ReturnType<typeof runGenieSingleTurn>) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      try {
+        return await fn();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isRateLimit = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota exceeded');
+        if (!isRateLimit || attempt === 5) {
+          throw err;
+        }
+        const waitMs = 15_000 * attempt;
+        console.warn(`Rate-limited (429); backing off ${waitMs / 1000}s (attempt ${attempt}/5)...`);
+        await sleep(waitMs);
+      }
+    }
+    throw new Error('Exhausted retry attempts');
+  }
 
   const intentsPath = path.resolve(process.cwd(), 'data/twiggy_genie_v1/intents.json');
   const allIntents = JSON.parse(await fs.readFile(intentsPath, 'utf8')) as SampleIntent[];
@@ -99,17 +121,19 @@ async function main() {
       let budgetViolation = false;
       let closedRestaurantViolation = false;
 
-      const turn = await runGenieSingleTurn({
-        bearerToken: token,
-        mcpUrl,
-        userContext: {
-          diet: intent.profile.diet,
-          allergens: intent.profile.allergens,
-          city: intent.profile.city,
-          budgetInr: intent.profile.budget ?? null,
-        },
-        messages: [{ role: 'user', content: intent.text }],
-      });
+      const turn = await runTurnWithRetry(() =>
+        runGenieSingleTurn({
+          bearerToken: token,
+          mcpUrl,
+          userContext: {
+            diet: intent.profile.diet,
+            allergens: intent.profile.allergens,
+            city: intent.profile.city,
+            budgetInr: intent.profile.budget ?? null,
+          },
+          messages: [{ role: 'user', content: intent.text }],
+        })
+      );
       const latencyMs = Math.round(performance.now() - started);
 
       // Inspect persisted cart & order state in PostgreSQL for ground-truth guardrail verification
@@ -224,6 +248,10 @@ async function main() {
           failureReasons.length === 0 ? 'PASS' : 'FAIL'
         } (${turn.traces.length} tools, ${latencyMs}ms)`
       );
+
+      if (results.length < intents.length && delayMs > 0) {
+        await sleep(delayMs);
+      }
     }
 
     const total = results.length;
