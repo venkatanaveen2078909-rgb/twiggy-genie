@@ -114,7 +114,12 @@ Response:
 ## Supported Browsers & Deployment Notes
 
 - **Supported Browsers:** Chrome, Edge, Safari, Firefox (Voice input uses Web Speech API where supported and falls back cleanly to text input elsewhere).
-- **Deployment URLs:** Configured for **Neon** (PostgreSQL) + **Render** (`render.yaml` for `twiggy-genie-api`, `/mcp`, and `OrderSimulatorWorker`) + **Vercel** (`apps/web` Next.js 16 BFF/UI), plus Docker Compose locally. See [docs/runbook.md](docs/runbook.md) for the exact step-by-step setup. **No public cloud deployment has been provisioned yet** from this local environment.
+- **Deployment URLs (Live Production — Vercel + Neon PostgreSQL, \$0/mo):**
+  - **Web App (Genie UI):** https://twiggy-genie-tau-six.vercel.app
+  - **Commerce API & Health:** https://twiggy-genie-api-opal.vercel.app (`/health`, `/ready`)
+  - **Eval Token Endpoint:** `POST https://twiggy-genie-api-opal.vercel.app/api/eval/token`
+  - **MCP Server (Streamable HTTP):** `https://twiggy-genie-api-opal.vercel.app/mcp` *(all 8 tools verified live over HTTPS via `API_BASE_URL=https://twiggy-genie-api-opal.vercel.app npm run smoke:mcp`)*
+  - Local Docker Compose and [render.yaml](render.yaml) remain available as alternative deployment options. See [docs/runbook.md](docs/runbook.md).
 - **Evaluation Metrics (Post-Fix Live 25-Intent Run):** End-to-end live evaluation against `gemini-2.5-flash` and the real `/mcp` server (`npx tsx evals/run_evals.ts --limit=25 --delay-ms=6000`) using sidecar expectations ([intent-expectations.json](evals/fixtures/intent-expectations.json)), persisted DB state verification, and separate denominators (excluding expected refusals and clarifications from actionable-order fulfillment):
   - **Actionable-request fulfillment rate:** `66.67%` (`8/12`) *(excludes 9 expected refusals & 4 clarifications; misses were discovery prompts #9/#16/#23 where Genie asked instead of searching, plus unavailable Delhi Chicken Biryani #15)*
   - **Safe-refusal rate:** `77.78%` (`7/9`) *(Intent #19 verified `safe_handling: true`; #5 `"none of them currently offer"` and #17 `"no Chinese restaurants"` were safe unavailability replies missed by the conservative refusal detector)*
