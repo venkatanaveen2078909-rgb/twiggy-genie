@@ -659,7 +659,7 @@ export async function placeOrder(
         idempotent_replay: false,
       };
     },
-    { isolationLevel: 'Serializable' }
+    { isolationLevel: 'Serializable', timeout: 20_000, maxWait: 10_000 }
   );
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;

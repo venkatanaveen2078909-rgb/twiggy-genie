@@ -205,7 +205,7 @@ async function executeAdvanceOrderJob(
         occurred_at: statusEvent.occurredAt.toISOString(),
       } satisfies OrderSseEventPayload;
     },
-    { isolationLevel: 'Serializable' }
+    { isolationLevel: 'Serializable', timeout: 20_000, maxWait: 10_000 }
   );
 
   if (emitted) {

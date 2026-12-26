@@ -1989,7 +1989,7 @@ async function placeOrder(ctx, rawInput, now = /* @__PURE__ */ new Date()) {
           idempotent_replay: false
         };
       },
-      { isolationLevel: "Serializable" }
+      { isolationLevel: "Serializable", timeout: 2e4, maxWait: 1e4 }
     );
   } catch (err) {
     const code = err?.code;
@@ -3062,7 +3062,7 @@ async function executeAdvanceOrderJob(job, stageDelayMs, now) {
         occurred_at: statusEvent.occurredAt.toISOString()
       };
     },
-    { isolationLevel: "Serializable" }
+    { isolationLevel: "Serializable", timeout: 2e4, maxWait: 1e4 }
   );
   if (emitted) {
     orderEventsBus.emit(`order:${emitted.orderId}`, emitted);
