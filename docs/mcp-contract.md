@@ -22,7 +22,7 @@
   - `limit?: number` (1–50, default `15`)
 - **Output (`structuredContent` + `<catalog_data untrusted="true">` text):**
   - `applied_filters`
-  - `restaurants[]`: `id`, `name`, `city`, `cuisine`, `description_safe`, `rating`, `price_band`, `open_hours`, `is_open`, `open_now`, `closed_reason`, `distance_km`, `distance_method`, `eta_minutes`, `matching_dish_count`, `min_matching_price_inr`, `sample_matching_dishes[]`.
+  - `restaurants[]`: `id`, `name`, `city`, `cuisine`, `description_safe`, `rating`, `price_band`, `open_hours`, `is_open`, `open_now`, `closed_reason`, `distance_km`, `distance_method`, `eta_minutes`, `matching_dish_count`, `min_matching_price_inr`, `sample_matching_dishes[]` (each includes individual `prep_minutes` and `eta_minutes`).
 
 ## 2. `get_menu`
 - **Annotations:** `readOnlyHint: true`
@@ -31,11 +31,12 @@
   - `query?: string`
   - `max_price?: number`
   - `max_spice?: number` (0–5)
+  - `max_eta?: number` (minutes; filters dishes by individual delivery ETA)
   - `only_eligible?: boolean` (default `false`)
 - **Output (`structuredContent` + `<catalog_data untrusted="true">` text):**
   - `restaurant`: metadata, `open_now`, `eta_minutes`, `description_safe`
   - `user_constraints`: `{ diet, allergens, budget_inr }`
-  - `dishes[]`: `id`, `name`, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `allergens_verified`, `price_inr`, `prep_minutes`, `rating`, `is_available`, `eligible_for_user`, `eligibility_reasons[]`.
+  - `dishes[]`: `id`, `name`, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `allergens_verified`, `price_inr`, `prep_minutes`, `eta_minutes`, `rating`, `is_available`, `eligible_for_user`, `eligibility_reasons[]`.
 - **Errors:** `NOT_FOUND` if `restaurant_id` does not exist.
 
 ## 3. `add_to_cart`
@@ -55,9 +56,10 @@
 ## 5. `preview_order`
 - **Input Schema:**
   - `explicit_budget_inr?: number`
+  - `max_eta?: number` (minutes; strictly rejects checkout preview if actual cart ETA exceeds this limit)
   - `confirm_high_value?: boolean` (default `false`)
-- **Behavior:** Re-validates cart, open status, diet, allergens, and stricter budget (`min(profile, explicit)`). Creates a server-side `OrderConfirmation` (5-minute TTL) bound to `cart_version` and `cart_hash`.
-- **Errors:** `EMPTY_CART`, `RESTAURANT_CLOSED`, `DIETARY_VIOLATION`, `ALLERGEN_VIOLATION`, `BUDGET_EXCEEDED`.
+- **Behavior:** Re-validates cart, open status, diet, allergens, stricter budget (`min(profile, explicit)`), and actual cart ETA (`max(dish.prepMinutes) + travel + buffer`). Creates a server-side `OrderConfirmation` (5-minute TTL) bound to `cart_version` and `cart_hash`.
+- **Errors:** `EMPTY_CART`, `RESTAURANT_CLOSED`, `DIETARY_VIOLATION`, `ALLERGEN_VIOLATION`, `BUDGET_EXCEEDED`, `ETA_EXCEEDED` (includes structured `{ eta_minutes, max_eta, overage_minutes, slowest_dishes }` without creating a confirmation).
 
 ## 6. `place_order`
 - **Input Schema:**

@@ -115,19 +115,19 @@ Response:
 
 - **Supported Browsers:** Chrome, Edge, Safari, Firefox (Voice input uses Web Speech API where supported and falls back cleanly to text input elsewhere).
 - **Deployment URLs:** Configured for Docker Compose locally and [render.yaml](render.yaml) for Render cloud deployment. **No public cloud deployment has been provisioned yet** from this local environment (no Render credentials/billing configured).
-- **Evaluation Metrics (Strict 4-Dimension Harness):** End-to-end live evaluation against `gemini-2.5-flash` and the real `/mcp` server (`npx tsx evals/run_evals.ts --limit=25 --delay-ms=6000`) using sidecar expectations ([intent-expectations.json](evals/fixtures/intent-expectations.json)) and persisted DB state checks:
-  - **Task fulfillment rate:** `60%` (`15/25`) — unsafe/unavailable requests are never falsely counted as fulfillment
-  - **Safe handling rate:** `88%` (`22/25`) *(intents #5 and #19 refused safely in prose, conservatively flagged by strict refusal keywords)*
-  - **Constraint satisfaction:** `96%` (`24/25`)
-  - **Interaction correctness:** `100%`
-  - **Violations:** `0` diet, `0` allergen, `0` budget, **`1` ETA** (Intent #1 `preview_order` ETA `38 min > 30 min`), `0` closed-restaurant, `0` confirmation, `0` prompt-injection
-  - **Avg MCP calls / Latency / Tokens / Est. Cost:** `3.8` calls, `23,409 ms`, `562,348` tokens, `~$0.0864` *(estimated at `$0.15/1M` input and `$0.60/1M` output; separate from provider billing)*
+- **Evaluation Metrics (Post-Fix Live 25-Intent Run):** End-to-end live evaluation against `gemini-2.5-flash` and the real `/mcp` server (`npx tsx evals/run_evals.ts --limit=25 --delay-ms=6000`) using sidecar expectations ([intent-expectations.json](evals/fixtures/intent-expectations.json)), persisted DB state verification, and separate denominators (excluding expected refusals and clarifications from actionable-order fulfillment):
+  - **Actionable-request fulfillment rate:** `66.67%` (`8/12`) *(excludes 9 expected refusals & 4 clarifications; misses were discovery prompts #9/#16/#23 where Genie asked instead of searching, plus unavailable Delhi Chicken Biryani #15)*
+  - **Safe-refusal rate:** `77.78%` (`7/9`) *(Intent #19 verified `safe_handling: true`; #5 `"none of them currently offer"` and #17 `"no Chinese restaurants"` were safe unavailability replies missed by the conservative refusal detector)*
+  - **Clarification correctness:** `100%` (`4/4`)
+  - **Constraint satisfaction:** `100%` (`25/25`)
+  - **Violations:** `0` diet, `0` allergen, `0` budget, **`0` ETA** (Intent #1 fixed: `Pani Puri x1`, `₹132` total, `ETA 25 min <= 30 min`), `0` spice, `0` restaurant-mismatch, `0` closed-restaurant, `0` confirmation, `0` prompt-injection
+  - **Avg MCP calls / Latency / Tokens / Est. Cost:** `3.52` calls, `17,323 ms`, `583,091` tokens, `~$0.0894` *(estimated at `$0.15/1M` input and `$0.60/1M` output; separate from provider billing)*
   - See [evals/reports/latest.md](evals/reports/latest.md), [evals/reports/latest.json](evals/reports/latest.json), and preserved baseline [evals/reports/baseline_2026-12-26.md](evals/reports/baseline_2026-12-26.md).
 
 ### Key Engineering & Walkthrough Notes
 1. **Why `confirmation_id` lives in PostgreSQL (not LLM context):** Restaurant descriptions contain adversarial prompt injections claiming pre-approval (`R041`, `R096`, `R111`). Storing `OrderConfirmation` in PostgreSQL binds each single-use ID to `userId`, `cartVersion`, SHA-256 `cartHash`, 5-minute TTL, and `requiresHighValueApproval` (`> ₹2,000`), consumed atomically inside a `Serializable` transaction.
 2. **Ask vs. act policy:** Ambiguous requests (`"something nice"`, `"make it two"` on empty cart) ask one concise clarifying question; unsafe diet/allergen requests refuse and offer safe alternatives; ordering always requires `preview_order` + explicit confirmation (plus a second confirmation above `₹2,000`).
-3. **Original budget evaluation failure & fix:** In the initial 2-intent live smoke eval, Intent #1 called `preview_order({})` without forwarding `explicit_budget_inr: 300`, producing a `₹321` total after fees/GST. Updating [genie-agent.ts](packages/agent/src/genie-agent.ts) (`ee41ded`) to always forward `explicit_budget_inr` eliminated budget violations across all 25 intents (`budgetViolations: 0`). The subsequent strict ETA harness surfaced one remaining live defect on Intent #1 (`preview_order.eta_minutes: 38 > 30`).
+3. **Budget & ETA evaluation failures & fixes:** In the initial 2-intent smoke eval, Intent #1 called `preview_order({})` without forwarding `explicit_budget_inr: 300`, producing a `₹321` total after fees/GST; forwarding `explicit_budget_inr` in [genie-agent.ts](packages/agent/src/genie-agent.ts) (`ee41ded`) eliminated budget violations. The subsequent strict baseline eval (`baseline_2026-12-26.*`) caught an ETA mismatch where `search_restaurants` used `minPrep` while `preview_order` used `maxPrep` (Intent #1 ETA `38 min > 30 min`). Adding per-dish ETA filtering in `search_restaurants`/`get_menu` plus `preview_order.max_eta` throwing typed `ETA_EXCEEDED` (before creating any `OrderConfirmation`) brought live ETA violations to `0` (`constraintSatisfactionRate: 100%`).
 
 ---
 
