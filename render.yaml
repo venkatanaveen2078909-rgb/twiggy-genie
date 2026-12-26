@@ -2,8 +2,7 @@ services:
   - type: web
     name: twiggy-genie-api
     runtime: docker
-    dockerfilePath: ./Dockerfile
-    dockerTarget: api
+    dockerfilePath: ./Dockerfile.api
     # Recommended: starter (always-on so OrderSimulatorWorker never sleeps).
     # Switch to "free" for zero-cost testing (sleeps after 15m idle).
     plan: starter
